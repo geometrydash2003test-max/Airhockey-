@@ -1,0 +1,473 @@
+Код
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Air Hockey — Персонажи и ящики</title>
+    <style>
+        * { user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0a2f1f; }
+        #menu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.85);
+            padding: 20px;
+            border-radius: 20px;
+            text-align: center;
+            z-index: 10;
+            color: white;
+            width: 280px;
+        }
+        button {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 12px;
+            font-size: 18px;
+            border: none;
+            border-radius: 30px;
+            background: #ff9800;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        canvas {
+            display: none;
+            background: #1a472a;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 40px;
+            font-weight: bold;
+            color: white;
+            z-index: 5;
+            display: none;
+            text-shadow: 2px 2px 0 #000;
+        }
+        .back-button {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 30px;
+            z-index: 5;
+            display: none;
+            font-size: 14px;
+        }
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            z-index: 30;
+            display: none;
+            width: 85%;
+            max-width: 320px;
+            text-align: center;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h3 { margin-top: 0; }
+        .modal button { margin: 5px auto; font-size: 16px; }
+        .character-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .character-card {
+            background: #f0f0f0;
+            border-radius: 12px;
+            padding: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .character-card.selected {
+            background: #ff9800;
+            color: white;
+        }
+        .character-card.disabled {
+            opacity: 0.5;
+            filter: grayscale(0.5);
+        }
+        .rarity-badge {
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 20px;
+            display: inline-block;
+            margin-top: 4px;
+        }
+        #coins {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 12px;
+            border-radius: 30px;
+            color: gold;
+            font-weight: bold;
+            font-size: 18px;
+            z-index: 15;
+            display: none;
+        }
+        .loot-box {
+            background: #795548;
+            color: white;
+            padding: 10px;
+            border-radius: 15px;
+            margin: 10px 0;
+            cursor: pointer;
+        }
+        .loot-box.disabled {
+            background: #5d4037;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <button id="onlineBtn">🌐 Играть с другим игроком</button>
+        <button id="local2pBtn">👥 Играть вдвоём</button>
+        <button id="botBtn">🤖 Игра с ботом</button>
+        <button id="charactersBtn">🎭 Персонажи</button>
+        <button id="lootBtn">📦 Ящики</button>
+        <button id="leaderboardBtn">🏆 Таблица лидеров</button>
+        <button id="settingsBtn">⚙️ Настройки</button>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    <div id="score">
+        <span id="scoreLeft">0</span> : <span id="scoreRight">0</span>
+    </div>
+    <div id="coins">🪙 <span id="coinAmount">0</span></div>
+    <button id="backBtn" class="back-button">← Меню</button>
+    <div id="leaderboard" class="modal">
+        <h3>Таблица лидеров</h3>
+        <ol id="leaderboardList"></ol>
+        <button id="closeLeaderboard">Закрыть</button>
+    </div>
+    <div id="charactersModal" class="modal">
+        <h3>Выберите персонажа</h3>
+        <div id="characterList" class="character-grid"></div>
+        <button id="closeCharacters">Закрыть</button>
+    </div>
+    <div id="lootModal" class="modal">
+        <h3>Открыть ящик</h3>
+        <div id="lootBoxes"></div>
+        <div id="lootResult" style="margin-top: 15px; font-weight: bold;"></div>
+        <button id="closeLoot">Закрыть</button>
+    </div>
+    <div id="settingsModal" class="modal">
+        <h3>Настройки</h3>
+        <label>Сложность бота:</label>
+        <select id="botDifficulty">
+            <option value="easy">Лёгкий</option>
+            <option value="medium">Средний</option>
+            <option value="hard">Сложный</option>
+        </select>
+        <label>Ваше имя:</label>
+        <input type="text" id="playerName" placeholder="Игрок">
+        <button id="saveSettings">Сохранить</button>
+        <button id="closeSettings">Закрыть</button>
+    </div>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <script>
+        // ========== ВСТАВЬТЕ СВОЙ FIREBASE CONFIG ==========//
+        const firebaseConfig = {
+  apiKey: "AIzaSyBoETkAGYcS_N2aCG4fzBekCOKgGEkqt5c",
+  authDomain: "airhockey-934e0.firebaseapp.com",
+  projectId: "airhockey-934e0",
+  storageBucket: "airhockey-934e0.firebasestorage.app",
+  messagingSenderId: "27457664164",
+  appId: "1:27457664164:web:26347049918608d53b6231",
+  measurementId: "G-KY82445VJP"
+}; ===================================================
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const auth = firebase.auth();
+        let currentUID = null;
+        let playerElo = 1000;
+        let playerName = "Игрок";
+        let coins = 0;
+        let ownedCharacters = new Set();
+        let selectedCharacterId = "shelly";
+        const characters = {
+            shelly: { name: "Шелли", rarity: "Начальный", color: "#f4a261", emoji: "🤠" },
+            caramel: { name: "Карамелька", rarity: "Редкий", color: "#d4af37", emoji: "🍬" },
+            korzhik: { name: "Коржик", rarity: "Редкий", color: "#cd9771", emoji: "🍰" },
+            kompot: { name: "Компот", rarity: "Редкий", color: "#b87333", emoji: "🍎" },
+            gorchitsa: { name: "Горчица", rarity: "Сверхредкий", color: "#e0b015", emoji: "🌭" },
+            gonya: { name: "Гоня", rarity: "Сверхредкий", color: "#56ab2f", emoji: "🐱" },
+            spike: { name: "Спайк", rarity: "Эпический", color: "#c44536", emoji: "🌵" },
+            shellyBs: { name: "Шелли (Brawl)", rarity: "Эпический", color: "#f4a261", emoji: "🔫" },
+            colt: { name: "Кольт", rarity: "Мифический", color: "#e8b923", emoji: "🤠" },
+            venom: { name: "Веном", rarity: "Легендарный", color: "#2c2c2c", emoji: "🕷️" },
+            spiderman: { name: "Человек-паук", rarity: "Ультра-легендарный", color: "#d32f2f", emoji: "🕸️" }
+        };
+        const rarityChance = {
+            "Начальный": 0,
+            "Редкий": 0.4,
+            "Сверхредкий": 0.3,
+            "Эпический": 0.15,
+            "Мифический": 0.1,
+            "Легендарный": 0.04,
+            "Ультра-легендарный": 0.01
+        };
+        const lootBoxes = {
+            small: { name: "Маленький ящик", price: 100, chanceMultiplier: 0.05, cooldown: 0 },
+            medium: { name: "Средний ящик", price: 500, chanceMultiplier: 0.07, cooldown: 0 },
+            mega: { name: "Мегаящик", price: 1500, chanceMultiplier: 0.10, cooldown: 0 },
+            ultra: { name: "Ультраящик", price: 5000, chanceMultiplier: 0.50, cooldown: 30 * 24 * 60 * 60 * 1000 }
+        };
+        function getEloChange(winnerElo, loserElo) {
+            let gain, loss;
+            if (winnerElo < 500) gain = 50;
+            else if (winnerElo < 1000) gain = 35;
+            else if (winnerElo < 1500) gain = 25;
+            else if (winnerElo < 2000) gain = 10;
+            else if (winnerElo < 3000) gain = 5;
+            else if (winnerElo < 6000) gain = 3;
+            else if (winnerElo < 10000) gain = 2;
+            else gain = 1;
+            if (loserElo < 500) loss = 2;
+            else if (loserElo < 1000) loss = 5;
+            else if (loserElo < 1500) loss = 10;
+            else if (loserElo < 2000) loss = 12;
+            else loss = 20;
+            return { gain, loss };
+        }
+        async function updateEloAndCoins(winnerUID, loserUID) {
+            const winnerSnap = await db.ref('players/' + winnerUID).once('value');
+            const loserSnap = await db.ref('players/' + loserUID).once('value');
+            const winnerData = winnerSnap.val();
+            const loserData = loserSnap.val();
+            if (!winnerData || !loserData) return;
+            const { gain, loss } = getEloChange(winnerData.elo, loserData.elo);
+            const newWinnerElo = winnerData.elo + gain;
+            const newLoserElo = loserData.elo - loss;
+            await db.ref('players/' + winnerUID).update({ elo: newWinnerElo });
+            await db.ref('players/' + loserUID).update({ elo: newLoserElo });
+            if (winnerUID === currentUID) {
+                coins += gain;
+                localStorage.setItem('coins', coins);
+                document.getElementById('coinAmount').innerText = coins;
+                await db.ref('players/' + currentUID).update({ coins: coins });
+            }
+            return gain;
+        }
+        async function loadPlayerData() {
+            const snap = await db.ref('players/' + currentUID).once('value');
+            const data = snap.val();
+            if (data) {
+                playerElo = data.elo || 1000;
+                playerName = data.name || playerName;
+                coins = data.coins || 0;
+                if (data.ownedCharacters) ownedCharacters = new Set(data.ownedCharacters);
+                if (data.selectedCharacter) selectedCharacterId = data.selectedCharacter;
+                document.getElementById('playerName').value = playerName;
+                document.getElementById('coinAmount').innerText = coins;
+            } else {
+                ownedCharacters.add('shelly');
+                await db.ref('players/' + currentUID).set({
+                    name: playerName,
+                    elo: playerElo,
+                    coins: coins,
+                    ownedCharacters: Array.from(ownedCharacters),
+                    selectedCharacter: selectedCharacterId
+                });
+            }
+            renderCharacterList();
+        }
+        function selectCharacter(charId) {
+            if (!ownedCharacters.has(charId)) return;
+            selectedCharacterId = charId;
+            db.ref('players/' + currentUID).update({ selectedCharacter: selectedCharacterId });
+            renderCharacterList();
+        }
+        async function openLootBox(boxType) {
+            const box = lootBoxes[boxType];
+            if (coins < box.price) {
+                alert("Не хватает монет!");
+                return;
+            }
+            if (boxType === 'ultra') {
+                const lastOpen = localStorage.getItem('ultraLastOpen');
+                if (lastOpen && Date.now() - parseInt(lastOpen) < box.cooldown) {
+                    alert("Ультраящик можно открывать только раз в месяц!");
+                    return;
+                }
+            }
+            coins -= box.price;
+            document.getElementById('coinAmount').innerText = coins;
+            await db.ref('players/' + currentUID).update({ coins: coins });
+            const random = Math.random();
+            let chance = box.chanceMultiplier;
+            let earnedChar = null;
+            const availableChars = Object.keys(characters).filter(id => id !== 'shelly' && !ownedCharacters.has(id));
+            if (availableChars.length === 0) {
+                document.getElementById('lootResult').innerHTML = "У вас уже есть все персонажи!";
+                return;
+            }
+            if (random < chance) {
+                let weighted = [];
+                for (let id of availableChars) {
+                    let r = characters[id].rarity;
+                    let weight = rarityChance[r] || 0;
+                    if (weight > 0) weighted.push({ id, weight });
+                }
+                if (weighted.length === 0) {
+                    document.getElementById('lootResult').innerHTML = "Ничего не выпало (нет доступных)";
+                    return;
+                }
+                let totalWeight = weighted.reduce((s, w) => s + w.weight, 0);
+                let rand = Math.random() * totalWeight;
+                let accum = 0;
+                for (let w of weighted) {
+                    accum += w.weight;
+                    if (rand <= accum) {
+                        earnedChar = w.id;
+                        break;
+                    }
+                }
+                if (earnedChar) {
+                    ownedCharacters.add(earnedChar);
+                    await db.ref('players/' + currentUID).update({ ownedCharacters: Array.from(ownedCharacters) });
+                    document.getElementById('lootResult').innerHTML = `🎉 Вы получили ${characters[earnedChar].name} (${characters[earnedChar].rarity})! 🎉`;
+                    renderCharacterList();
+                } else {
+                    document.getElementById('lootResult').innerHTML = "Не повезло, попробуйте ещё!";
+                }
+            } else {
+                document.getElementById('lootResult').innerHTML = "Не повезло, попробуйте ещё!";
+            }
+            if (boxType === 'ultra') {
+                localStorage.setItem('ultraLastOpen', Date.now());
+            }
+        }
+        function renderCharacterList() {
+            const container = document.getElementById('characterList');
+            container.innerHTML = '';
+            for (let [id, data] of Object.entries(characters)) {
+                const owned = ownedCharacters.has(id);
+                const selected = selectedCharacterId === id;
+                const div = document.createElement('div');
+                div.className = `character-card ${selected ? 'selected' : ''} ${!owned ? 'disabled' : ''}`;
+                div.innerHTML = `
+                    <div style="font-size: 30px;">${data.emoji}</div>
+                    <div><strong>${data.name}</strong></div>
+                    <div class="rarity-badge" style="background:${getRarityColor(data.rarity)}">${data.rarity}</div>
+                `;
+                if (owned) {
+                    div.onclick = () => selectCharacter(id);
+                }
+                container.appendChild(div);
+            }
+        }
+        function getRarityColor(rarity) {
+            switch(rarity) {
+                case "Начальный": return "#aaa";
+                case "Редкий": return "#4caf50";
+                case "Сверхредкий": return "#2196f3";
+                case "Эпический": return "#9c27b0";
+                case "Мифический": return "#ff9800";
+                case "Легендарный": return "#f44336";
+                case "Ультра-легендарный": return "#d32f2f";
+                default: return "#ccc";
+            }
+        }
+        function renderLootBoxes() {
+            const container = document.getElementById('lootBoxes');
+            container.innerHTML = '';
+            for (let [type, box] of Object.entries(lootBoxes)) {
+                let disabled = false;
+                let extraText = '';
+                if (type === 'ultra') {
+                    const lastOpen = localStorage.getItem('ultraLastOpen');
+                    if (lastOpen && Date.now() - parseInt(lastOpen) < box.cooldown) {
+                        disabled = true;
+                        extraText = ' (доступно через месяц)';
+                    }
+                }
+                const div = document.createElement('div');
+                div.className = `loot-box ${disabled ? 'disabled' : ''}`;
+                div.innerHTML = `${box.name} - ${box.price} 🪙 ${extraText}<br>Шанс: ${box.chanceMultiplier*100}%`;
+                if (!disabled) div.onclick = () => openLootBox(type);
+                container.appendChild(div);
+            }
+        }
+        auth.signInAnonymously().catch(console.error);
+        auth.onAuthStateChanged(async user => {
+            if (user) {
+                currentUID = user.uid;
+                await loadPlayerData();
+                loadLeaderboard();
+                const savedName = localStorage.getItem('playerName');
+                if (savedName) playerName = savedName;
+                const savedDiff = localStorage.getItem('botDifficulty');
+                if (savedDiff) document.getElementById('botDifficulty').value = savedDiff;
+                document.getElementById('playerName').value = playerName;
+            }
+        });
+        async function loadLeaderboard() {
+            const snapshot = await db.ref('players').orderByChild('elo').limitToLast(10).once('value');
+            const list = [];
+            snapshot.forEach(child => {
+                list.push({ name: child.val().name, elo: child.val().elo });
+            });
+            list.reverse();
+            const leaderboardList = document.getElementById('leaderboardList');
+            leaderboardList.innerHTML = '';
+            list.forEach((p, idx) => {
+                const li = document.createElement('li');
+                li.textContent = `${idx+1}. ${p.name} - ${p.elo} ELO`;
+                leaderboardList.appendChild(li);
+            });
+        }
+        document.getElementById('saveSettings').onclick = () => {
+            playerName = document.getElementById('playerName').value;
+            localStorage.setItem('playerName', playerName);
+            const diff = document.getElementById('botDifficulty').value;
+            localStorage.setItem('botDifficulty', diff);
+            db.ref('players/' + currentUID).update({ name: playerName });
+            alert('Настройки сохранены');
+        };
+        // --- Игровой движок (упрощённо) ---
+        let gameMode = null;
+        let gameRunning = false;
+        let animationId = null;
+        let canvas, ctx;
+        let canvasWidth, canvasHeight;
+        let leftGoalX, rightGoalX, goalHeight;
+        let leftPlayer = { x: 0, y: 0, radius: 25 };
+        let rightPlayer = { x: 0, y: 0, radius: 25 };
+        let puck = { x: 0, y: 0, vx: 0, vy: 0, radius: 12 };
+        let scoreLeft = 0, scoreRight = 0;
+        let winScore = 7;
+        let botDifficulty = 'medium';
+        let roomId = null, mySide = null, opponentUID = null, waiting = false;
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            canvasWidth = window.innerWidth;
+            canvasHeight = window.innerHeight;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+            leftGoalX = 20;
+            rightGoalX = canvasWidth - 40;
+            goalHeight = canvasHeight * 0.25
